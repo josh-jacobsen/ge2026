@@ -23,6 +23,11 @@ RAW = ROOT / "data/raw/campaign"
 ELECTION_DATES = {2023: date(2023, 10, 14), 2026: date(2026, 11, 7)}
 SEATS = {"north_shore": "North Shore", "northcote": "Northcote",
          "east_coast_bays": "East Coast Bays", "upper_harbour": "Upper Harbour"}
+# Nine other Auckland electorates with 2026 exports only (no 2023 data), loaded for the comparison with the focus seats via
+# `load_all(include_comparison=True)`. Tāmaki is assumed to be the general-roll seat, not Tāmaki Makaurau (the paste did not say).
+COMPARISON_SEATS = {"auckland_central": "Auckland Central", "mt_albert": "Mt Albert", "glendene": "Glendene",
+                    "henderson": "Henderson", "waitakere": "Waitākere", "tamaki": "Tāmaki",
+                    "maungakiekie": "Maungakiekie", "epsom": "Epsom", "mangere": "Māngere"}
 CHANNELS = {"door_knocking": "Door knocking", "phone_calls": "Phone calls"}
 COLUMNS = ["Contact Week", "Attempts", "Contacts", "Contact %", "Meaningful Interactions", "MI %"]
 
@@ -58,7 +63,8 @@ def weeks_to_election(week_start: date, year: int) -> int:
 def load_file(path: Path) -> pd.DataFrame:
     """One export, validated, one row per week."""
     m = _FILE.match(Path(path).name)
-    if not m or m["seat"] not in SEATS:
+    seat_names = {**SEATS, **COMPARISON_SEATS}
+    if not m or m["seat"] not in seat_names:
         raise ValueError(f"file name must be <seat>_<year>_<channel>.csv with a known seat: {Path(path).name}")
     year = int(m["year"])
     if year not in ELECTION_DATES:
@@ -70,7 +76,7 @@ def load_file(path: Path) -> pd.DataFrame:
         raise ValueError(f"{Path(path).name}: missing values")
     weeks = [parse_week(x) for x in raw["Contact Week"]]
     out = pd.DataFrame({
-        "seat": SEATS[m["seat"]], "year": year, "channel": m["channel"],
+        "seat": seat_names[m["seat"]], "year": year, "channel": m["channel"],
         "week_start": [w[0] for w in weeks], "week_end": [w[1] for w in weeks], "week_no": [w[2] for w in weeks],
         "attempts": raw.Attempts.astype(int), "contacts": raw.Contacts.astype(int),
         "meaningful": raw["Meaningful Interactions"].astype(int),
@@ -93,15 +99,25 @@ def load_file(path: Path) -> pd.DataFrame:
     return out.sort_values("week_start", ascending=False).reset_index(drop=True)
 
 
-def load_all(raw_dir: Path = RAW, through_election: bool = True) -> pd.DataFrame:
-    """All seats, years and channels in one table. By default rows after election week are dropped."""
+def load_all(raw_dir: Path = RAW, through_election: bool = True, include_comparison: bool = False) -> pd.DataFrame:
+    """The four focus seats, both years and both channels (16 exports). By default rows after election week are dropped.
+    With `include_comparison` the nine `COMPARISON_SEATS` (2026 only, 18 more exports) are loaded too; without it their files are
+    ignored, so the focus-seat analysis does not change when they are present."""
     files = sorted(Path(raw_dir).glob("*.csv"))
     if not files:
         raise FileNotFoundError(f"no campaign exports in {raw_dir}")
-    out = pd.concat([load_file(f) for f in files], ignore_index=True)
+    keep = []
+    for f in files:
+        m = _FILE.match(f.name)
+        if m and m["seat"] in COMPARISON_SEATS and not include_comparison:
+            continue
+        keep.append(f)
+    out = pd.concat([load_file(f) for f in keep], ignore_index=True)
     if through_election:
         out = out[out.weeks_to_election >= 0].reset_index(drop=True)
     expected = {(s, y, c) for s in SEATS.values() for y in ELECTION_DATES for c in CHANNELS}
+    if include_comparison:
+        expected |= {(s, 2026, c) for s in COMPARISON_SEATS.values() for c in CHANNELS}
     got = set(map(tuple, out[["seat", "year", "channel"]].drop_duplicates().to_numpy()))
     if got != expected:
         raise ValueError(f"missing or unexpected exports: {sorted(expected ^ got)}")

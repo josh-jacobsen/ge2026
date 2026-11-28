@@ -80,11 +80,62 @@ def test_zero_contacts_may_have_any_mi_rate_of_zero(tmp_path):
 
 def test_load_file_rejects_bad_names_and_columns(tmp_path):
     with pytest.raises(ValueError):
-        campaign.load_file(write(tmp_path, f"{WEEK41},10,4,0.4,2,0.5\n", name="mt_albert_2023_phone_calls.csv"))
+        campaign.load_file(write(tmp_path, f"{WEEK41},10,4,0.4,2,0.5\n", name="wellington_central_2023_phone_calls.csv"))
     bad = tmp_path / "northcote_2023_phone_calls.csv"
     bad.write_text("Week,Attempts\n1,2\n")
     with pytest.raises(ValueError):
         campaign.load_file(bad)
+
+
+# ---- the nine comparison seats (2026 only) -------------------------------------------------------------------------
+
+W42_2026 = '"Oct 12, 2026 to Oct 18, 2026 (Week 42)"'
+
+
+def synthetic_exports(tmp_path, comparison=True, skip=None):
+    """One valid week per expected export: the focus seats both years, and the comparison seats for 2026."""
+    for slug in campaign.SEATS:
+        for year in (2023, 2026):
+            for ch in campaign.CHANNELS:
+                week = WEEK41 if year == 2023 else W42_2026
+                write(tmp_path, f"{week},10,4,0.4,2,0.5\n", name=f"{slug}_{year}_{ch}.csv")
+    if comparison:
+        for slug in campaign.COMPARISON_SEATS:
+            for ch in campaign.CHANNELS:
+                if (slug, ch) != skip:
+                    write(tmp_path, f"{W42_2026},10,4,0.4,2,0.5\n", name=f"{slug}_2026_{ch}.csv")
+
+
+def test_comparison_seats_load_as_single_files(tmp_path):
+    d = campaign.load_file(write(tmp_path, f"{W42_2026},10,4,0.4,2,0.5\n", name="mangere_2026_door_knocking.csv"))
+    assert d.seat.unique().tolist() == ["Māngere"] and d.weeks_to_election.tolist() == [3]
+
+
+def test_load_all_ignores_comparison_files_by_default(tmp_path):
+    synthetic_exports(tmp_path)
+    d = campaign.load_all(tmp_path)
+    assert set(d.seat) == set(campaign.SEATS.values()) and len(d.groupby(["seat", "year", "channel"])) == 16
+
+
+def test_load_all_can_include_the_nine_comparison_seats(tmp_path):
+    synthetic_exports(tmp_path)
+    d = campaign.load_all(tmp_path, include_comparison=True)
+    assert len(d.groupby(["seat", "year", "channel"])) == 16 + 9 * 2
+    assert set(d[d.seat.isin(campaign.COMPARISON_SEATS.values())].year) == {2026}
+
+
+def test_include_comparison_fails_if_a_comparison_export_is_missing(tmp_path):
+    synthetic_exports(tmp_path, skip=("epsom", "phone_calls"))
+    with pytest.raises(ValueError, match="Epsom"):
+        campaign.load_all(tmp_path, include_comparison=True)
+    campaign.load_all(tmp_path)          # the focus-seat load does not care
+
+
+def test_load_all_still_rejects_an_unknown_seat_file(tmp_path):
+    synthetic_exports(tmp_path)
+    write(tmp_path, f"{W42_2026},10,4,0.4,2,0.5\n", name="wellington_central_2026_phone_calls.csv")
+    with pytest.raises(ValueError):
+        campaign.load_all(tmp_path)
 
 
 def test_summarize_rates_are_none_without_a_denominator():
@@ -103,9 +154,15 @@ def pinned():
     return json.loads(PINNED.read_text())
 
 
+def is_focus(name):
+    return campaign._FILE.match(name)["seat"] in campaign.SEATS
+
+
 @needs_exports
-def test_all_sixteen_exports_are_present_and_load():
+def test_every_export_is_present_and_loads():
+    """16 focus-seat exports plus 18 for the nine comparison seats."""
     assert sorted(p.name for p in campaign.RAW.glob("*.csv")) == sorted(pinned()["totals"])
+    assert sum(is_focus(n) for n in pinned()["totals"]) == 16 and len(pinned()["totals"]) == 16 + 18
     for name in pinned()["totals"]:
         campaign.load_file(campaign.RAW / name)
 
@@ -119,7 +176,8 @@ def test_each_export_matches_its_pinned_totals():
 
 @needs_exports
 def test_load_all_drops_only_the_weeks_after_the_election():
-    totals, after = pinned()["totals"], pinned()["after_election"]
+    totals = {k: v for k, v in pinned()["totals"].items() if is_focus(k)}
+    after = pinned()["after_election"]
     full = campaign.load_all(through_election=False)
     cut = campaign.load_all()
     assert full.attempts.sum() == sum(v[1] for v in totals.values())
@@ -134,3 +192,12 @@ def test_load_all_drops_only_the_weeks_after_the_election():
 def test_every_seat_year_channel_is_present():
     d = campaign.load_all()
     assert len(d.groupby(["seat", "year", "channel"])) == 4 * 2 * 2
+
+
+@needs_exports
+def test_comparison_seats_load_with_nothing_after_election_week():
+    d = campaign.load_all(include_comparison=True)
+    assert len(d.groupby(["seat", "year", "channel"])) == 16 + 18
+    other = d[d.seat.isin(campaign.COMPARISON_SEATS.values())]
+    assert (other.year == 2026).all() and (other.weeks_to_election >= 0).all()
+    assert other.attempts.sum() == sum(v[1] for k, v in pinned()["totals"].items() if not is_focus(k))

@@ -75,8 +75,8 @@ print(f"valid party votes per seat: min {votes.min():,.0f}, max {votes.max():,.0
 
 # %% [markdown]
 # ## 2. How much effort per seat
-# Totals, then **per 1,000 valid party votes cast in the seat** so a bigger seat does not look busier. Sorted by total attempts per
-# 1,000 votes. `rank` is among the 13 seats (1 = most effort). The last rows compare the focus seats with the nine others.
+# Totals, then **per 100 valid party votes cast in the seat** so a bigger seat does not look busier. Per 100 votes reads as attempts as a percentage of votes cast: 100 means one attempt for every vote in the seat. Attempts are not people (the same person can be tried several times, and valid party votes are not voters or enrolment), so this is a size-adjusted scale, not a coverage rate. Sorted by total attempts per
+# 100 votes. `rank` is among the 13 seats (1 = most effort). The last rows compare the focus seats with the nine others.
 
 # %%
 tot = campaign.summarize(eff26, ["seat", "channel"])
@@ -91,42 +91,42 @@ wide = pd.DataFrame({
 wide["valid party votes"] = votes
 wide["focus"] = wide.index.isin(FOCUS)
 per = pd.DataFrame(index=wide.index)
-per["door / 1,000 votes"] = wide["door attempts"] / votes * 1000
-per["phone / 1,000 votes"] = wide["phone attempts"] / votes * 1000
-per["total / 1,000 votes"] = per["door / 1,000 votes"] + per["phone / 1,000 votes"]
-per["contacts / 1,000 votes"] = (wide["door contacts"] + wide["phone contacts"]) / votes * 1000
-per["meaningful / 1,000 votes"] = (wide["door meaningful"] + wide["phone meaningful"]) / votes * 1000
+per["door / 100 votes"] = wide["door attempts"] / votes * 100
+per["phone / 100 votes"] = wide["phone attempts"] / votes * 100
+per["total / 100 votes"] = per["door / 100 votes"] + per["phone / 100 votes"]
+per["contacts / 100 votes"] = (wide["door contacts"] + wide["phone contacts"]) / votes * 100
+per["meaningful / 100 votes"] = (wide["door meaningful"] + wide["phone meaningful"]) / votes * 100
 per["phone share of attempts (%)"] = wide["phone attempts"] / (wide["door attempts"] + wide["phone attempts"]) * 100
-per["rank (total / 1,000)"] = per["total / 1,000 votes"].rank(ascending=False).astype(int)
-per["rank (phone)"] = per["phone / 1,000 votes"].rank(ascending=False).astype(int)
-per["rank (door)"] = per["door / 1,000 votes"].rank(ascending=False).astype(int)
+per["rank (total / 100)"] = per["total / 100 votes"].rank(ascending=False).astype(int)
+per["rank (phone)"] = per["phone / 100 votes"].rank(ascending=False).astype(int)
+per["rank (door)"] = per["door / 100 votes"].rank(ascending=False).astype(int)
 per["focus"] = wide.focus
-per = per.sort_values("total / 1,000 votes", ascending=False)
+per = per.sort_values("total / 100 votes", ascending=False)
 display(per.round(1))
 
-grp = per.groupby("focus")[["door / 1,000 votes", "phone / 1,000 votes", "total / 1,000 votes", "meaningful / 1,000 votes"]].agg(["median", "min", "max"])
+grp = per.groupby("focus")[["door / 100 votes", "phone / 100 votes", "total / 100 votes", "meaningful / 100 votes"]].agg(["median", "min", "max"])
 grp.index = grp.index.map({True: "focus seats (4)", False: "nine other Auckland seats"})
 display(grp.round(1))
 fm, om = per[per.focus].median(numeric_only=True), per[~per.focus].median(numeric_only=True)
-print("Focus-seat median as a multiple of the other nine's median (per 1,000 votes):",
-      {k: round(float(fm[k] / om[k]), 2) for k in ["door / 1,000 votes", "phone / 1,000 votes", "total / 1,000 votes", "meaningful / 1,000 votes"]})
-print("Where the focus seats rank among the 13 (1 = most per 1,000 votes):")
-display(per.loc[FOCUS, ["rank (door)", "rank (phone)", "rank (total / 1,000)"]])
+print("Focus-seat median as a multiple of the other nine's median (per 100 votes):",
+      {k: round(float(fm[k] / om[k]), 2) for k in ["door / 100 votes", "phone / 100 votes", "total / 100 votes", "meaningful / 100 votes"]})
+print("Where the focus seats rank among the 13 (1 = most per 100 votes):")
+display(per.loc[FOCUS, ["rank (door)", "rank (phone)", "rank (total / 100)"]])
 
 # %% [markdown]
-# ### Chart: attempts per 1,000 party votes, door and phone stacked
+# ### Chart: attempts per 100 party votes, door and phone stacked
 # Focus seats are in bold.
 
 # %%
 order = per.index[::-1]
 fig, ax = plt.subplots(figsize=(9, 6))
-ax.barh(range(len(order)), per.loc[order, "door / 1,000 votes"], color="#444444", label="Door knocking")
-ax.barh(range(len(order)), per.loc[order, "phone / 1,000 votes"], left=per.loc[order, "door / 1,000 votes"], color="#a8a8a8", label="Phone calls")
+ax.barh(range(len(order)), per.loc[order, "door / 100 votes"], color="#444444", label="Door knocking")
+ax.barh(range(len(order)), per.loc[order, "phone / 100 votes"], left=per.loc[order, "door / 100 votes"], color="#a8a8a8", label="Phone calls")
 ax.set_yticks(range(len(order)), order)
 for tick, name in zip(ax.get_yticklabels(), order):
     if name in FOCUS:
         tick.set_fontweight("bold")
-ax.set_xlabel("attempts per 1,000 valid party votes in the seat, 2026")
+ax.set_xlabel("attempts per 100 valid party votes in the seat, 2026")
 ax.set_title("Campaign effort by seat, 2026 (focus seats in bold)")
 ax.legend(loc="lower right"); ax.grid(axis="x", alpha=.3)
 plt.tight_layout(); plt.show()
@@ -206,26 +206,26 @@ print(f"Phone, pooled: focus seats contact rate {fm.contact_rate*100:.1f}%, mean
 
 # %% [markdown]
 # ## 5. Weekly shape of the phone campaign
-# Weekly phone attempts per 1,000 party votes, by weeks to election, so the seats' pushes can be compared by size and timing.
+# Weekly phone attempts per 100 party votes, by weeks to election, so the seats' pushes can be compared by size and timing.
 
 # %%
 fig, ax = plt.subplots(figsize=(11, 4.8))
 x = np.arange(LAST + 1)
 for s in OTHERS:
-    w = by_week(s, "phone_calls") / votes[s] * 1000
+    w = by_week(s, "phone_calls") / votes[s] * 100
     ax.plot(weeks, w, color=OTHER_C, lw=1.1)
 for s in FOCUS:
-    w = by_week(s, "phone_calls") / votes[s] * 1000
+    w = by_week(s, "phone_calls") / votes[s] * 100
     ax.plot(weeks, w, color=FOCUS_C, lw=1.5, marker=MARK[s], ms=4, label=s)
 ax.plot([], [], color=OTHER_C, lw=1.1, label="nine other seats")
-ax.set_xlim(LAST + 1, -1); ax.set_xlabel("weeks to election (0 = election week)"); ax.set_ylabel("phone attempts per 1,000 party votes")
+ax.set_xlim(LAST + 1, -1); ax.set_xlabel("weeks to election (0 = election week)"); ax.set_ylabel("phone attempts per 100 party votes")
 ax.set_title("Weekly phone attempts, 2026"); ax.grid(alpha=.3); ax.legend(fontsize=8)
 plt.tight_layout(); plt.show()
 
 # %% [markdown]
 # ## 6. Effort beside the Green result
 # Each seat's Green party vote in 2026 and its change since 2023 (all votes, 2023 matched to 2026 seats as in notebook 16), next to its effort per
-# 1,000 votes. With 13 seats the table can be read directly; any statistic would be fragile. Effort was sent to where the campaign expected
+# 100 votes. With 13 seats the table can be read directly; any statistic would be fragile. Effort was sent to where the campaign expected
 # a return, so a seat with both high effort and a high Green share may simply be a stronghold.
 
 # %%
@@ -237,21 +237,21 @@ rel = pd.read_csv(ROOT / "data/reference/electorate_relationships_2026.csv").set
 res = pd.DataFrame({
     "Green % 2023": share[2023], "Green % 2026": share[2026], "Green change (pts)": share[2026] - share[2023],
     "comparable boundaries": rel.comparable.reindex(ALL13).astype(bool),
-    "total / 1,000 votes": per["total / 1,000 votes"], "phone / 1,000 votes": per["phone / 1,000 votes"],
-    "door / 1,000 votes": per["door / 1,000 votes"], "focus": per.focus,
-}).sort_values("total / 1,000 votes", ascending=False)
+    "total / 100 votes": per["total / 100 votes"], "phone / 100 votes": per["phone / 100 votes"],
+    "door / 100 votes": per["door / 100 votes"], "focus": per.focus,
+}).sort_values("total / 100 votes", ascending=False)
 display(res.round(2))
 print("Correlation across the 13 seats (a description, not a cause; n is tiny and effort was not random):")
-print(f"  effort per 1,000 votes vs Green share 2026:  {res['total / 1,000 votes'].corr(res['Green % 2026']):+.2f}")
-print(f"  effort per 1,000 votes vs Green change:      {res['total / 1,000 votes'].corr(res['Green change (pts)']):+.2f}")
+print(f"  effort per 100 votes vs Green share 2026:  {res['total / 100 votes'].corr(res['Green % 2026']):+.2f}")
+print(f"  effort per 100 votes vs Green change:      {res['total / 100 votes'].corr(res['Green change (pts)']):+.2f}")
 cm = res[res["comparable boundaries"]]
-print(f"  same, comparable-boundary seats only (n={len(cm)}): share {cm['total / 1,000 votes'].corr(cm['Green % 2026']):+.2f}, "
-      f"change {cm['total / 1,000 votes'].corr(cm['Green change (pts)']):+.2f}")
+print(f"  same, comparable-boundary seats only (n={len(cm)}): share {cm['total / 100 votes'].corr(cm['Green % 2026']):+.2f}, "
+      f"change {cm['total / 100 votes'].corr(cm['Green change (pts)']):+.2f}")
 
-heavy = res["total / 1,000 votes"].nlargest(2).index.tolist()
+heavy = res["total / 100 votes"].nlargest(2).index.tolist()
 rest = res.drop(index=heavy)
-print(f"  without the two heaviest-effort seats ({', '.join(heavy)}; n={len(rest)}): share {rest['total / 1,000 votes'].corr(rest['Green % 2026']):+.2f}, "
-      f"change {rest['total / 1,000 votes'].corr(rest['Green change (pts)']):+.2f}")
+print(f"  without the two heaviest-effort seats ({', '.join(heavy)}; n={len(rest)}): share {rest['total / 100 votes'].corr(rest['Green % 2026']):+.2f}, "
+      f"change {rest['total / 100 votes'].corr(rest['Green change (pts)']):+.2f}")
 print("Two seats carry most of the pattern: they had by far the most effort AND are the strongest Green seats, and a very high share has more room to fall "
       "(and to regress toward the average) than to rise. Read the scatter as 'effort went to the strongholds', not as 'effort lowered the Green vote'.")
 
@@ -259,11 +259,11 @@ fig, axes = plt.subplots(1, 2, figsize=(13, 5))
 for ax, ycol, ttl in zip(axes, ["Green % 2026", "Green change (pts)"], ["Green party vote 2026 (%)", "change in Green party vote 2023 → 2026 (points)"]):
     for s, r in res.iterrows():
         if s in FOCUS:
-            ax.scatter(r["total / 1,000 votes"], r[ycol], s=90, marker=MARK[s], color="#098137", edgecolor="black", zorder=3)
+            ax.scatter(r["total / 100 votes"], r[ycol], s=90, marker=MARK[s], color="#098137", edgecolor="black", zorder=3)
         else:
-            ax.scatter(r["total / 1,000 votes"], r[ycol], s=40, color="#a8d5ba" if not r["comparable boundaries"] else "#098137", edgecolor="#098137", lw=.6)
-        ax.annotate(s, (r["total / 1,000 votes"], r[ycol]), fontsize=7, xytext=(4, 3), textcoords="offset points", fontweight="bold" if s in FOCUS else None)
-    ax.set_xlabel("campaign attempts per 1,000 valid party votes, 2026"); ax.set_ylabel(ttl); ax.grid(alpha=.3)
+            ax.scatter(r["total / 100 votes"], r[ycol], s=40, color="#a8d5ba" if not r["comparable boundaries"] else "#098137", edgecolor="#098137", lw=.6)
+        ax.annotate(s, (r["total / 100 votes"], r[ycol]), fontsize=7, xytext=(4, 3), textcoords="offset points", fontweight="bold" if s in FOCUS else None)
+    ax.set_xlabel("campaign attempts per 100 valid party votes, 2026"); ax.set_ylabel(ttl); ax.grid(alpha=.3)
 axes[1].axhline(0, color="black", lw=.8)
 fig.suptitle("Effort beside the Green result, 13 seats (light fill = boundaries changed more; focus seats have their own marker)")
 plt.tight_layout(); plt.show()
